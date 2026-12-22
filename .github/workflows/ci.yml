@@ -11,6 +11,16 @@ jobs:
     runs-on: ubuntu-latest
 
     services:
+      redis:
+        image: redis:7.2.5
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
       kafka:
         image: apache/kafka:3.7.1
         ports:
