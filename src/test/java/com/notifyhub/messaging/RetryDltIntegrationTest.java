@@ -67,7 +67,7 @@ class RetryDltIntegrationTest extends TestcontainersSupport {
     void shouldMoveFailedNotificationToDlt() throws Exception {
         doThrow(new IllegalStateException("TEST_FAILURE"))
                 .when(notificationEngine)
-                .process(any(NotificationEvent.class));
+                .process(any(Notification.class), any(NotificationEvent.class));
 
         Notification notification=new Notification();
         notification.setUser(currentUser);
@@ -93,7 +93,7 @@ class RetryDltIntegrationTest extends TestcontainersSupport {
         eventProducer.publish(event);
 
         verify(notificationEngine,timeout(30000).atLeastOnce())
-                .process(any(NotificationEvent.class));
+                .process(any(Notification.class), any(NotificationEvent.class));
 
         long timeout=System.currentTimeMillis()+30000;
         Notification updated=null;
