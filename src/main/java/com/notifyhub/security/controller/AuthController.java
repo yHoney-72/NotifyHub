@@ -52,6 +52,9 @@ public class AuthController {
     @Value("${cookie.secure:false}")
     private boolean cookieSecure;
 
+    @Value("${security.trust-forwarded-for:false}")
+    private boolean trustForwardedFor;
+
     @PostMapping("/register")
     public ResponseEntity<Map<String, String>> register(
             @Valid @RequestBody RegisterRequest request) {
@@ -260,11 +263,11 @@ public class AuthController {
     private String getClientIp(
             HttpServletRequest request) {
 
-        String forwarded =
-                request.getHeader("X-Forwarded-For");
-
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
+        if (trustForwardedFor) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                return forwarded.split(",")[0].trim();
+            }
         }
 
         return request.getRemoteAddr();

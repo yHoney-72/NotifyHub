@@ -1,6 +1,7 @@
 package com.notifyhub.template.controller;
 
 import com.notifyhub.enums.Channel;
+import com.notifyhub.security.service.ApiKeyService;
 import com.notifyhub.template.dto.TemplateUpdateRequestDTO;
 import com.notifyhub.template.dto.TemplateResponseDTO;
 import com.notifyhub.template.service.TemplateService;
@@ -35,6 +36,9 @@ class TemplateControllerTest {
 
     @MockitoBean
     private TemplateService templateService;
+
+    @MockitoBean
+    private ApiKeyService apiKeyService;
 
     @Test
     @WithMockUser(username = "notifyhub", roles = "USER")

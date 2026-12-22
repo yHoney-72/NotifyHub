@@ -27,4 +27,66 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
         AND e.status = com.notifyhub.enums.OutboxStatus.PENDING
     """)
     int claimEvent(@Param("id") Long id, @Param("time") LocalDateTime time);
+
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE OutboxEvent e
+        SET e.status = com.notifyhub.enums.OutboxStatus.PUBLISHED,
+            e.publishedAt = :publishedAt,
+            e.processingStartedAt = NULL,
+            e.lastError = NULL
+        WHERE e.id = :id
+        AND e.status = com.notifyhub.enums.OutboxStatus.PROCESSING
+    """)
+    int markPublished(@Param("id") Long id, @Param("publishedAt") LocalDateTime publishedAt);
+
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE OutboxEvent e
+        SET e.status = CASE WHEN e.attempts >= :maxAttempts
+                            THEN com.notifyhub.enums.OutboxStatus.FAILED
+                            ELSE com.notifyhub.enums.OutboxStatus.PENDING
+                       END,
+            e.processingStartedAt = NULL,
+            e.lastError = :lastError
+        WHERE e.id = :id
+        AND e.status = com.notifyhub.enums.OutboxStatus.PROCESSING
+    """)
+    int markPublishFailed(
+            @Param("id") Long id,
+            @Param("maxAttempts") int maxAttempts,
+            @Param("lastError") String lastError
+    );
+
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE OutboxEvent e
+        SET e.status = com.notifyhub.enums.OutboxStatus.PENDING,
+            e.processingStartedAt = NULL
+        WHERE e.status = com.notifyhub.enums.OutboxStatus.PROCESSING
+        AND e.processingStartedAt < :cutoff
+        AND e.attempts < :maxAttempts
+    """)
+    int recoverStaleProcessingEvents(
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("maxAttempts") int maxAttempts
+    );
+
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE OutboxEvent e
+        SET e.status = com.notifyhub.enums.OutboxStatus.FAILED,
+            e.processingStartedAt = NULL
+        WHERE e.status = com.notifyhub.enums.OutboxStatus.PROCESSING
+        AND e.processingStartedAt < :cutoff
+        AND e.attempts >= :maxAttempts
+    """)
+    int failExhaustedStaleEvents(
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("maxAttempts") int maxAttempts
+    );
 }

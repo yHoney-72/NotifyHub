@@ -63,9 +63,13 @@ class OutboxPublisherTest {
         when(notificationEventProducer.publish(notificationEvent))
                 .thenReturn(future);
 
+        when(outboxEventRepository.markPublished(eq(1L), any(LocalDateTime.class)))
+                .thenReturn(1);
+
         outboxPublisher.publish(event);
 
         assertEquals(OutboxStatus.PUBLISHED, event.getStatus());
+        verify(outboxEventRepository).markPublished(eq(1L), any(LocalDateTime.class));
     }
 
     @Test
@@ -93,9 +97,13 @@ class OutboxPublisherTest {
         when(notificationEventProducer.publish(notificationEvent))
                 .thenReturn(future);
 
+        when(outboxEventRepository.markPublishFailed(eq(2L), eq(3), eq("Kafka unavailable")))
+                .thenReturn(1);
+
         outboxPublisher.publish(event);
 
         assertEquals(OutboxStatus.PENDING, event.getStatus());
+        verify(outboxEventRepository).markPublishFailed(eq(2L), eq(3), eq("Kafka unavailable"));
     }
 
     @Test
@@ -123,9 +131,13 @@ class OutboxPublisherTest {
         when(notificationEventProducer.publish(notificationEvent))
                 .thenReturn(future);
 
+        when(outboxEventRepository.markPublishFailed(eq(3L), eq(3), eq("Kafka unavailable")))
+                .thenReturn(1);
+
         outboxPublisher.publish(event);
 
         assertEquals(OutboxStatus.FAILED, event.getStatus());
+        verify(outboxEventRepository).markPublishFailed(eq(3L), eq(3), eq("Kafka unavailable"));
     }
 
     @Test
@@ -145,44 +157,29 @@ class OutboxPublisherTest {
 
     @Test
     void shouldRecoverStaleProcessingEvent() {
-        OutboxEvent event = createEvent(5L, 1);
-
-        event.setStatus(OutboxStatus.PROCESSING);
-        event.setProcessingStartedAt(
-                LocalDateTime.now().minusMinutes(10)
-        );
-
-        when(outboxEventRepository
-                .findByStatusAndProcessingStartedAtBefore(
-                        eq(OutboxStatus.PROCESSING),
-                        any(LocalDateTime.class)
-                ))
-                .thenReturn(List.of(event));
+        when(outboxEventRepository.failExhaustedStaleEvents(any(LocalDateTime.class), eq(3)))
+                .thenReturn(0);
+        when(outboxEventRepository.recoverStaleProcessingEvents(any(LocalDateTime.class), eq(3)))
+                .thenReturn(1);
 
         outboxPublisher.recoverStaleEvents();
 
-        assertEquals(OutboxStatus.PENDING, event.getStatus());
+        verify(outboxEventRepository).failExhaustedStaleEvents(any(LocalDateTime.class), eq(3));
+        verify(outboxEventRepository).recoverStaleProcessingEvents(any(LocalDateTime.class), eq(3));
+        verify(metrics).outboxRecovered();
     }
 
     @Test
     void shouldMarkStaleEventAsFailedAfterMaxAttempts() {
-        OutboxEvent event = createEvent(6L, 3);
-
-        event.setStatus(OutboxStatus.PROCESSING);
-        event.setProcessingStartedAt(
-                LocalDateTime.now().minusMinutes(10)
-        );
-
-        when(outboxEventRepository
-                .findByStatusAndProcessingStartedAtBefore(
-                        eq(OutboxStatus.PROCESSING),
-                        any(LocalDateTime.class)
-                ))
-                .thenReturn(List.of(event));
+        when(outboxEventRepository.failExhaustedStaleEvents(any(LocalDateTime.class), eq(3)))
+                .thenReturn(1);
+        when(outboxEventRepository.recoverStaleProcessingEvents(any(LocalDateTime.class), eq(3)))
+                .thenReturn(0);
 
         outboxPublisher.recoverStaleEvents();
 
-        assertEquals(OutboxStatus.FAILED, event.getStatus());
+        verify(outboxEventRepository).failExhaustedStaleEvents(any(LocalDateTime.class), eq(3));
+        verify(metrics, never()).outboxRecovered();
     }
 
     private OutboxEvent createEvent(Long id, int attempts) {

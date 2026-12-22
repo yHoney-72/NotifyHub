@@ -8,7 +8,7 @@ NotifyHub provides:
 
 - Email delivery through SMTP.
 - SMS delivery through a strategy/provider abstraction with Twilio support.
-- JWT authentication, rotating refresh tokens, revocation, and Google OAuth2 login.
+- JWT authentication, rotating refresh tokens, revocation, Google OAuth2 login, and `X-API-Key` authentication for service-to-service integrations.
 - Centralized notification templates with activation/deactivation.
 - User-owned notification history with filtering and pagination.
 - Redis fast-path idempotency backed by an authoritative PostgreSQL uniqueness constraint.
@@ -28,9 +28,9 @@ NotifyHub provides:
 | Idempotency scope | `user + sourceApplication + idempotencyKey` |
 | Templates | CRUD plus activation/deactivation |
 | Notification history | Filtered/paginated with user ownership |
-| Authentication | JWT |
-| Refresh tokens | HttpOnly cookie, rotation, and revocation |
-| Refresh rate limiting | Redis-backed, 5 requests / 60 seconds |
+| Authentication | JWT + `X-API-Key` (SHA-256 hashed, revocable) |
+| Refresh tokens | HttpOnly cookie, family-preserving rotation, and revocation |
+| Refresh rate limiting | Redis-backed atomic Lua script, 5 requests / 60 seconds |
 | Authorization | `USER` role |
 | OAuth2 | Google |
 | Retry | 3 total consumer attempts with exponential backoff |
@@ -150,13 +150,13 @@ This protects the final write against races and remains authoritative when Redis
 
 ## Refresh-token rate limiting
 
-Refresh-token requests are limited by a Redis-backed counter:
+Refresh-token requests are limited by a Redis-backed atomic Lua script counter:
 
 - Maximum 5 requests per 60-second window per client key.
-- Atomic Redis `INCR` operation.
-- A 60-second TTL is set when the counter is created.
+- Atomic `INCR` + conditional `EXPIRE` inside a single Redis Lua script (no orphaned keys without TTL).
 - Redis namespace: `notifyhub:rate-limit:refresh:<key>`.
 - State is stored in Redis so the limiter can be shared across application instances.
+- Uses `request.getRemoteAddr()` by default; `X-Forwarded-For` is only trusted when `security.trust-forwarded-for=true`.
 
 ## Retry and DLT
 
@@ -190,7 +190,33 @@ Body:    Hello {{name}}, your order {{orderId}} has been confirmed.
 
 ## API
 
-All protected endpoints require an `Authorization: Bearer <JWT>` header.
+All protected endpoints accept either:
+- `Authorization: Bearer <JWT>` (user login / OAuth2 sessions)
+- `X-API-Key: <nh_...>` (recommended for external apps and service-to-service integration)
+
+### API Keys (requires JWT or valid API key)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/api/v1/api-keys` | Create an API key (`201`, raw key returned once) |
+| GET | `/api/v1/api-keys` | List owned API keys (prefix & metadata only, no raw key or hash) |
+| DELETE | `/api/v1/api-keys/{id}` | Revoke an API key (`204`) |
+
+**Send from an external project using `X-API-Key`**
+
+```bash
+curl -X POST http://localhost:8081/api/v1/notifications \
+  -H "X-API-Key: nh_your_api_key_here" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "channel": "EMAIL",
+    "recipient": "user@example.com",
+    "rawSubject": "Hello from External App",
+    "rawBody": "Integrated via a single X-API-Key header!",
+    "idempotencyKey": "external-order-001",
+    "sourceApplication": "orders-service"
+  }'
+```
 
 ### Authentication
 
@@ -266,8 +292,12 @@ Swagger UI is available at `/swagger-ui/index.html`.
 ## Security
 
 - Access tokens are JWTs with a default lifetime of 15 minutes (`JWT_EXPIRATION`).
+- API keys (`X-API-Key`) use `nh_`-prefixed random tokens stored as SHA-256 hashes in PostgreSQL (`api_keys` table, Flyway `V5`), scoped to the owning user, and revocable.
 - Refresh tokens are random values stored as SHA-256 hashes in PostgreSQL.
-- Refresh tokens are grouped into families and rotated on every refresh.
+- Refresh tokens are grouped into families and preserve the same `tokenFamily` across rotations so reuse detection revokes the entire active family.
+- Request validation runs before acquiring the Redis idempotency marker, and database errors during idempotency checks are not masked as `409 Conflict`.
+- `X-Forwarded-For` is ignored by default unless `security.trust-forwarded-for=true` is explicitly configured.
+- The Docker runtime image runs as a non-root `notifyhub` user.
 - The refresh cookie is HttpOnly, `SameSite=Strict`, scoped to `/auth`, and controlled by `COOKIE_SECURE`.
 - All notification and template API endpoints require the `USER` role.
 - Users can read only their own notifications.
@@ -356,6 +386,8 @@ The Docker Compose application overrides database, Redis, and Kafka addresses wi
 
 ## Docker setup
 
+Docker Compose is the recommended way to run NotifyHub self-hosted, because it coordinates PostgreSQL, Redis, Kafka (KRaft), Prometheus, Grafana, and the Spring Boot service together with health checks. You can also deploy the container image to Cloud Run / Railway / Render / AWS ECS / Kubernetes, or run the standalone JAR (`./mvnw clean package`) against managed Postgres, Redis, and Kafka.
+
 ```bash
 docker compose up -d --build
 docker compose ps
@@ -399,11 +431,7 @@ Run the complete suite with:
 ./mvnw clean test
 ```
 
-The final full Maven run for this project passed:
-
-```text
-73 tests, 0 failures, 0 errors, 0 skipped
-```
+The final Maven test run includes JUnit 5, Mockito, MockMvc, and Testcontainers coverage for notifications, templates, auth/refresh token family rotation, `X-API-Key` hashing/authentication, atomic Lua rate limiting, idempotency, transactional outbox concurrency/recovery, Kafka retry/DLT, and metrics. GitHub Actions CI (`.github/workflows/ci.yml`) runs `./mvnw -B test` with an `apache/kafka:3.7.1` service container.
 
 Coverage includes:
 

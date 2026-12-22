@@ -150,9 +150,7 @@ class NotificationServiceImplTest {
 
     @Test
     void shouldThrowExceptionWhenIdempotencyKeyAlreadyExists() {
-        NotificationRequestDTO request = new NotificationRequestDTO();
-        request.setIdempotencyKey("ABC-124");
-        request.setSourceApplication("orders-service");
+        NotificationRequestDTO request = rawRequest("ABC-124", "orders-service");
 
         when(idempotencyService.tryAcquire(10L, "orders-service", "ABC-124")).thenReturn(false);
 
@@ -230,9 +228,6 @@ class NotificationServiceImplTest {
         request.setIdempotencyKey("ABC-125");
         request.setSourceApplication("orders-service");
 
-        when(idempotencyService.tryAcquire(10L, "orders-service", "ABC-125")).thenReturn(true);
-        when(notificationRepository.existsByIdempotencyKeyAndUserAndSourceApplication(
-                "ABC-125", currentUser, "orders-service")).thenReturn(false);
         when(templateRepository.findByCodeAndActiveTrue("unknown_template"))
                 .thenReturn(Optional.empty());
 
@@ -241,6 +236,7 @@ class NotificationServiceImplTest {
                 () -> notificationService.sendNotification(request)
         );
 
+        verifyNoInteractions(idempotencyService);
         verify(notificationRepository, never()).save(any());
         verify(templateRenderer, never()).render(anyString(), anyMap());
         verifyNoInteractions(outboxEventRepository);
@@ -272,9 +268,6 @@ class NotificationServiceImplTest {
         template.setCode("honey_welcome_mail");
         template.setBody("Hi {{name}}, welcome to {{company}}!");
 
-        when(idempotencyService.tryAcquire(10L, "orders-service", "ABC-126")).thenReturn(true);
-        when(notificationRepository.existsByIdempotencyKeyAndUserAndSourceApplication(
-                "ABC-126", currentUser, "orders-service")).thenReturn(false);
         when(templateRepository.findByCodeAndActiveTrue("honey_welcome_mail"))
                 .thenReturn(Optional.of(template));
         when(templateRenderer.render(template.getBody(), data))
@@ -287,6 +280,7 @@ class NotificationServiceImplTest {
                 () -> notificationService.sendNotification(request)
         );
 
+        verifyNoInteractions(idempotencyService);
         verify(notificationRepository, never()).save(any());
         verifyNoInteractions(outboxEventRepository);
     }
@@ -339,15 +333,12 @@ class NotificationServiceImplTest {
         request.setIdempotencyKey("RAW-002");
         request.setSourceApplication("orders-service");
 
-        when(idempotencyService.tryAcquire(10L, "orders-service", "RAW-002")).thenReturn(true);
-        when(notificationRepository.existsByIdempotencyKeyAndUserAndSourceApplication(
-                "RAW-002", currentUser, "orders-service")).thenReturn(false);
-
         assertThrows(
                 BadRequestException.class,
                 () -> notificationService.sendNotification(request)
         );
 
+        verifyNoInteractions(idempotencyService);
         verify(notificationRepository, never()).save(any());
         verifyNoInteractions(outboxEventRepository);
     }
@@ -363,15 +354,12 @@ class NotificationServiceImplTest {
         request.setIdempotencyKey("RAW-003");
         request.setSourceApplication("orders-service");
 
-        when(idempotencyService.tryAcquire(10L, "orders-service", "RAW-003")).thenReturn(true);
-        when(notificationRepository.existsByIdempotencyKeyAndUserAndSourceApplication(
-                "RAW-003", currentUser, "orders-service")).thenReturn(false);
-
         assertThrows(
                 BadRequestException.class,
                 () -> notificationService.sendNotification(request)
         );
 
+        verifyNoInteractions(idempotencyService);
         verify(notificationRepository, never()).save(any());
         verifyNoInteractions(outboxEventRepository);
     }

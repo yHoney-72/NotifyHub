@@ -25,20 +25,24 @@ public class NotificationEngine {
     private final NotifyHubMetrics metrics;
 
     public void process(NotificationEvent event) {
-        Timer.Sample sample = metrics.startNotificationProcessing();
-        try {
-            processNotification(event);
-        } finally {
-            metrics.recordNotificationProcessing(sample, event.channel());
-        }
-    }
-
-    private void processNotification(NotificationEvent event) {
         Notification notification = notificationRepository
                 .findById(event.notificationId())
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Notification not found: " + event.notificationId()
                 ));
+        process(notification, event);
+    }
+
+    public void process(Notification notification, NotificationEvent event) {
+        Timer.Sample sample = metrics.startNotificationProcessing();
+        try {
+            processNotification(notification, event);
+        } finally {
+            metrics.recordNotificationProcessing(sample, event.channel());
+        }
+    }
+
+    private void processNotification(Notification notification, NotificationEvent event) {
 
         NotificationSender sender = notificationSenders.stream()
                 .filter(s -> s.getChannel() == event.channel())

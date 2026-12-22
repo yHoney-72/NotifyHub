@@ -49,7 +49,7 @@ public class NotificationEventConsumer {
             return;
         }
 
-        notificationEngine.process(event);
+        notificationEngine.process(notification, event);
     }
 
     @DltHandler

@@ -24,42 +24,42 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public Map<String, String> handleResourceNotFoundException(ResourceNotFoundException ex) {
-        log.error("Resource not found: {}", ex.getMessage());
+        log.warn("Resource not found: {}", ex.getMessage());
         return Map.of("message", ex.getMessage());
     }
 
     @ExceptionHandler(TemplateNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public Map<String, String> handleTemplateNotFoundException(TemplateNotFoundException ex) {
-        log.error("Template not found: {}", ex.getMessage());
+        log.warn("Template not found: {}", ex.getMessage());
         return Map.of("message", ex.getMessage());
     }
 
     @ExceptionHandler(BadRequestException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String, String> handleBadRequestException(BadRequestException ex) {
-        log.error("Bad request: {}", ex.getMessage());
+        log.warn("Bad request: {}", ex.getMessage());
         return Map.of("message", ex.getMessage());
     }
 
     @ExceptionHandler(MissingTemplateDataException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String, String> handleMissingTemplateDataException(MissingTemplateDataException ex) {
-        log.error("Missing template data: {}", ex.getMessage());
+        log.warn("Missing template data: {}", ex.getMessage());
         return Map.of("message", ex.getMessage());
     }
 
     @ExceptionHandler(DuplicateNotificationException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public Map<String, String> handleDuplicateNotificationException(DuplicateNotificationException ex) {
-        log.error("Duplicate notification: {}", ex.getMessage());
+        log.warn("Duplicate notification: {}", ex.getMessage());
         return Map.of("message", ex.getMessage());
     }
 
     @ExceptionHandler(DuplicateTemplateException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public Map<String, String> handleDuplicateTemplateException(DuplicateTemplateException ex) {
-        log.error("Duplicate template: {}", ex.getMessage());
+        log.warn("Duplicate template: {}", ex.getMessage());
         return Map.of("message", ex.getMessage());
     }
 

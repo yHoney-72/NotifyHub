@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 
@@ -31,6 +32,9 @@ class OutboxEventRepositoryIntegrationTest extends TestcontainersSupport {
 
     @Autowired
     private OutboxEventRepository outboxEventRepository;
+
+    @MockitoBean
+    private OutboxPublisher outboxPublisher;
 
     @Test
     void shouldClaimPendingEventAndUpdateProcessingState() {

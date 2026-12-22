@@ -35,8 +35,21 @@ public class RefreshTokenService {
             String userAgent,
             String ipAddress) {
 
+        return createRefreshToken(
+                user,
+                UUID.randomUUID().toString(),
+                userAgent,
+                ipAddress
+        );
+    }
+
+    private String createRefreshToken(
+            AppUser user,
+            String tokenFamily,
+            String userAgent,
+            String ipAddress) {
+
         String rawToken = generateToken();
-        String tokenFamily = UUID.randomUUID().toString();
 
         RefreshToken refreshToken = new RefreshToken(
                 user,
@@ -102,6 +115,7 @@ public class RefreshTokenService {
 
         return createRefreshToken(
                 oldToken.getUser(),
+                oldToken.getTokenFamily(),
                 userAgent,
                 ipAddress
         );

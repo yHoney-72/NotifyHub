@@ -76,13 +76,18 @@ public class OutboxPublisher {
     }
 
     private void handleSuccess(OutboxEvent event) {
+        int updated = outboxEventRepository.markPublished(
+                event.getId(),
+                LocalDateTime.now()
+        );
+
+        if (updated == 0) {
+            log.warn("Outbox event no longer in PROCESSING state when marking PUBLISHED: outboxId={}",
+                    event.getId());
+            return;
+        }
+
         event.setStatus(OutboxStatus.PUBLISHED);
-        event.setPublishedAt(LocalDateTime.now());
-        event.setProcessingStartedAt(null);
-        event.setLastError(null);
-
-        outboxEventRepository.save(event);
-
         log.info(
                 "Outbox published: outboxId={}, attempts={}",
                 event.getId(),
@@ -92,16 +97,27 @@ public class OutboxPublisher {
     }
 
     private void handleFailure(OutboxEvent event, Throwable ex) {
+        String errorMessage = ex.getMessage();
+        int updated = outboxEventRepository.markPublishFailed(
+                event.getId(),
+                MAX_ATTEMPTS,
+                errorMessage
+        );
+
+        if (updated == 0) {
+            log.warn("Outbox event no longer in PROCESSING state when recording failure: outboxId={}",
+                    event.getId());
+            return;
+        }
+
         if (event.getAttempts() >= MAX_ATTEMPTS) {
             event.setStatus(OutboxStatus.FAILED);
         } else {
             event.setStatus(OutboxStatus.PENDING);
         }
-
         event.setProcessingStartedAt(null);
-        event.setLastError(ex.getMessage());
+        event.setLastError(errorMessage);
 
-        outboxEventRepository.save(event);
         metrics.outboxFailed();
 
         log.error(
@@ -114,39 +130,19 @@ public class OutboxPublisher {
 
     @Scheduled(fixedDelay = 10000)
     public void recoverStaleEvents() {
-        LocalDateTime cutoff =
-                LocalDateTime.now().minusMinutes(5);
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(5);
 
-        List<OutboxEvent> events =
-                outboxEventRepository.findByStatusAndProcessingStartedAtBefore(
-                        OutboxStatus.PROCESSING,
-                        cutoff
-                );
+        int failed = outboxEventRepository.failExhaustedStaleEvents(cutoff, MAX_ATTEMPTS);
+        if (failed > 0) {
+            log.error("Marked {} stale outbox event(s) as FAILED after exhausting retries", failed);
+        }
 
-        for (OutboxEvent event : events) {
-            if (event.getAttempts() >= MAX_ATTEMPTS) {
-                event.setStatus(OutboxStatus.FAILED);
-                event.setProcessingStartedAt(null);
-
-                outboxEventRepository.save(event);
-
-                log.error(
-                        "Stale outbox event exhausted retries: outboxId={}",
-                        event.getId()
-                );
-            } else {
-                event.setStatus(OutboxStatus.PENDING);
-                event.setProcessingStartedAt(null);
-
-                outboxEventRepository.save(event);
-                metrics.outboxRecovered();
-
-                log.warn(
-                        "Recovered stale outbox event: outboxId={}, attempts={}",
-                        event.getId(),
-                        event.getAttempts()
-                );
-            }
+        int recovered = outboxEventRepository.recoverStaleProcessingEvents(cutoff, MAX_ATTEMPTS);
+        for (int i = 0; i < recovered; i++) {
+            metrics.outboxRecovered();
+        }
+        if (recovered > 0) {
+            log.warn("Recovered {} stale outbox event(s) back to PENDING", recovered);
         }
     }
 }

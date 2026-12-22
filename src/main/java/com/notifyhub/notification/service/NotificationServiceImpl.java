@@ -26,6 +26,7 @@ import com.notifyhub.template.entity.NotificationTemplate;
 import com.notifyhub.template.repository.TemplateRepository;
 import com.notifyhub.template.renderer.TemplateRenderer;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -57,30 +58,6 @@ public class NotificationServiceImpl implements NotificationService {
     public NotificationResponseDTO sendNotification(NotificationRequestDTO request) {
         String idempotencyKey = request.getIdempotencyKey();
         AppUser currentUser = getCurrentUser();
-
-        if (!idempotencyService.tryAcquire(
-                currentUser.getId(),
-                request.getSourceApplication(),
-                idempotencyKey)) {
-            throw new DuplicateNotificationException(
-                    "Notification already exists with idempotency key: " + idempotencyKey);
-        }
-
-        try {
-            if (notificationRepository
-                    .existsByIdempotencyKeyAndUserAndSourceApplication(
-                            idempotencyKey,
-                            currentUser,
-                            request.getSourceApplication())) {
-                throw new DuplicateNotificationException(
-                        "Notification already exists with idempotency key: " + idempotencyKey);
-            }
-        } catch (DuplicateNotificationException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            throw new DuplicateNotificationException(
-                    "Notification already exists with idempotency key: " + idempotencyKey, ex);
-        }
 
         if (notificationSenders.stream()
                 .noneMatch(sender -> sender.getChannel() == request.getChannel())) {
@@ -116,13 +93,36 @@ public class NotificationServiceImpl implements NotificationService {
                     request.getData());
         }
 
+        if (!idempotencyService.tryAcquire(
+                currentUser.getId(),
+                request.getSourceApplication(),
+                idempotencyKey)) {
+            throw new DuplicateNotificationException(
+                    "Notification already exists with idempotency key: " + idempotencyKey);
+        }
+
+        if (notificationRepository
+                .existsByIdempotencyKeyAndUserAndSourceApplication(
+                        idempotencyKey,
+                        currentUser,
+                        request.getSourceApplication())) {
+            throw new DuplicateNotificationException(
+                    "Notification already exists with idempotency key: " + idempotencyKey);
+        }
+
         Notification notification = notificationMapper.toEntity(request);
         notification.setUser(currentUser);
         notification.setSourceApplication(request.getSourceApplication());
         notification.setRenderedContent(finalContent);
         notification.setStatus(NotificationStatus.PENDING);
 
-        Notification savedNotification = notificationRepository.save(notification);
+        Notification savedNotification;
+        try {
+            savedNotification = notificationRepository.save(notification);
+        } catch (DataIntegrityViolationException ex) {
+            throw new DuplicateNotificationException(
+                    "Notification already exists with idempotency key: " + idempotencyKey, ex);
+        }
         metrics.notificationCreated(request.getChannel());
 
         NotificationEvent event = new NotificationEvent(

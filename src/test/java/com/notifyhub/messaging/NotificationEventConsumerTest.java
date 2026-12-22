@@ -50,7 +50,7 @@ class NotificationEventConsumerTest {
 
         consumer.consume(event);
 
-        verify(notificationEngine, never()).process(any());
+        verify(notificationEngine, never()).process(any(Notification.class), any());
     }
 
     @Test
@@ -74,6 +74,6 @@ class NotificationEventConsumerTest {
 
         consumer.consume(event);
 
-        verify(notificationEngine).process(event);
+        verify(notificationEngine).process(notification, event);
     }
 }
